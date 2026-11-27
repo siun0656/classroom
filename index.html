@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>우리 반 수업 앱</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+/*
+VOICE: 학생용 — 밝고 단순하게, 누르면 바로 열리게
+IDEA: 교실 책꽂이에 꽂힌 수업 앱 카드
+PICTURE: 앱 카드 격자가 곧 화면
+COLOUR/TYPE: 흰 바탕, 진회색 글씨, 초록 포인트, Gothic A1
+LAYOUT: 머리줄(제목·번호·검색) → 카드 격자 / 앱 열면 전체 화면 + 작은 아래 독
+*/
+:root{--bg:#f4f5f2;--ink:#16181a;--sub:#5d6460;--card:#fff;--line:#dfe2dc;--ok:#00a862;--cab:#2b2f2d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Gothic A1",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;font-size:16px}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+#home{padding:max(20px,env(safe-area-inset-top)) max(4vw,16px) 40px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:clamp(28px,4vw,40px);font-weight:800;line-height:1.1}
+#me{min-height:48px;border-radius:12px;border:0;background:var(--cab);color:#fff;font-weight:800;padding:0 18px;cursor:pointer}
+#q{width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line);background:#fff;padding:0 16px;margin:16px 0 18px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.app{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;text-align:left;cursor:pointer;min-height:96px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;color:inherit}
+.app:active{transform:scale(.98)}
+.app b{font-size:18px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.app span{font-size:13px;color:var(--sub)}
+.app.push{border:3px solid var(--ok)}
+.empty{color:var(--sub);padding:20px 0}
+#stage{position:fixed;inset:0;background:#000}
+#frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+#dock{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;z-index:5;align-items:center}
+#dock button,#dock span{background:rgba(22,24,26,.82);color:#fff;border:0;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:700;white-space:nowrap}
+#dock button{min-height:40px;cursor:pointer}
+#pick{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.pbox{background:#fff;border-radius:20px;padding:24px;max-width:600px;width:100%}
+.pbox h2{margin:0 0 6px;font-size:24px}
+.pbox p{margin:0 0 16px;color:var(--sub);font-size:15px}
+.nums{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.nums button{min-height:52px;font-size:20px;font-weight:800;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--cab);color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;z-index:20;display:none}
+[hidden]{display:none!important}
+@media(max-width:600px){#list{grid-template-columns:repeat(2,minmax(0,1fr))}.nums{grid-template-columns:repeat(6,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main id="home">
+  <div class="top">
+    <h1>우리 반 수업 앱</h1>
+    <button id="me" type="button" data-html2canvas-ignore>번호 고르기</button>
+  </div>
+  <input id="q" type="search" placeholder="앱 이름으로 찾기" autocomplete="off">
+  <div id="list"></div>
+</main>
+
+<div id="stage" hidden>
+  <iframe id="frame" title="수업 앱" allow="fullscreen; camera; microphone; autoplay; clipboard-write; accelerometer; gyroscope"></iframe>
+</div>
+<div id="dock" hidden data-html2canvas-ignore>
+  <button id="back" type="button">← 앱 목록</button>
+  <span id="watch" hidden>👀 선생님이 화면을 보고 있어요</span>
+</div>
+
+<div id="pick" hidden data-html2canvas-ignore>
+  <div class="pbox">
+    <h2>내 학급 번호를 눌러 주세요</h2>
+    <p>패드 번호 말고 학급 번호예요. 한 번만 고르면 돼요.</p>
+    <div class="nums" id="nums"></div>
+  </div>
+</div>
+<div id="toast" data-html2canvas-ignore></div>
+
+<script>
+{
+const DB='https://battery-cb229-default-rtdb.asia-southeast1.firebasedatabase.app';
+const BASE='https://siun0656.github.io/';
+const REPOS=["top","fish","korea","stargram","joseon_hugi","line","cubic-city","del","joseon_seomin","joseon_1day","joseon_fight","algorithm","Joseon","hamster_cleaning","dot","ingun","science1-1","culture","ilje1","save5","save4","save3","save2","eco_save1","gaehang","nodam","algorithm_exploers","math4","cooking","balmyeong","joseon_my-life","information","inin","2gun","11","math3","math22222","cleaning_ch","balbal_2","balbal","sentence","60s2","pinball","same","badassu","wind2","money","time","card","my_sinbun","upupup","gilgunnuza","giap_defense","what_giap","giap_move","gilgunnu","gunseol","Angae","gisang_yoso","math2","susong_9sung","susong_5gogae","susong_subak","susong_mozaik","science1-2","Korean1-1","dozi3","dozi2","ilje2","dozi"];
+const NUMS=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,31,32,33,34,35,36,37,38,39,40];
+const SHOT_EVERY=8000, PING_EVERY=30000, WIDTH=520;
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+let no=store.get('sinina_student_no'); if(!NUMS.includes(Number(no)))no=null;
+let titles={}; try{titles=JSON.parse(store.get('launcher_titles')||'{}')}catch(e){titles={}}
+let ctl={}, screenOn=false, hidden={}, cur=null, curUrl='', lastOpenT=Number(store.get('launcher_lastOpenT')||0), busy=false, first=true;
+
+const urlOf=r=>BASE+r+'/';
+const titleOf=r=>(titles[r]&&titles[r].title)||r;
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',2500)}
+
+/* 번호 */
+$('nums').innerHTML=NUMS.map(n=>`<button type="button" data-n="${n}">${n}</button>`).join('');
+$('nums').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;no=b.dataset.n;store.set('sinina_student_no',no);$('pick').hidden=true;showMe();report()});
+function showMe(){$('me').textContent=no?no+'번 ✎':'번호 고르기'}
+$('me').addEventListener('click',()=>$('pick').hidden=false);
+
+/* 앱 목록 */
+function render(){
+  const q=$('q').value.trim().toLowerCase();
+  const pushed=ctl.open&&ctl.open.url;
+  const list=REPOS.filter(r=>!hidden[r]&&!(titles[r]&&titles[r].ok===false))
+    .filter(r=>!q||titleOf(r).toLowerCase().includes(q)||r.toLowerCase().includes(q));
+  $('list').innerHTML=list.length?list.map(r=>{
+    const t=titleOf(r).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    return `<button type="button" class="app${pushed===urlOf(r)?' push':''}" data-r="${r}"><b>${t}</b><span>${r}</span></button>`;
+  }).join(''):'<div class="empty">찾는 앱이 없어요.</div>';
+}
+$('list').addEventListener('click',e=>{const b=e.target.closest('.app');if(b)openUrl(urlOf(b.dataset.r))});
+$('q').addEventListener('input',render);
+
+async function loadTitles(){
+  const day=86400000, todo=REPOS.filter(r=>!titles[r]||Date.now()-titles[r].at>day);
+  let i=0;
+  async function worker(){
+    while(i<todo.length){
+      const r=todo[i++];
+      try{
+        const res=await fetch(urlOf(r),{cache:'no-cache'});
+        if(!res.ok){titles[r]={ok:false,at:Date.now()};continue}
+        const doc=new DOMParser().parseFromString(await res.text(),'text/html');
+        titles[r]={ok:true,title:(doc.title||'').trim().slice(0,80)||r,at:Date.now()};
+      }catch(e){/* 네트워크 문제는 다음에 다시 */}
+    }
+  }
+  await Promise.all([1,2,3,4,5,6].map(worker));
+  store.set('launcher_titles',JSON.stringify(titles));render();
+}
+
+/* 앱 열기/닫기 */
+function openUrl(url){
+  if(!url||!url.startsWith(BASE))return;
+  const repo=url.slice(BASE.length).split('/')[0];
+  cur=repo;curUrl=url;
+  $('frame').src=url;
+  $('stage').hidden=false;$('dock').hidden=false;$('home').hidden=true;
+  setTimeout(report,1500);
+}
+function goHome(){
+  cur=null;curUrl='';
+  $('frame').src='about:blank';
+  $('stage').hidden=true;$('dock').hidden=true;$('home').hidden=false;
+  render();report();
+}
+$('back').addEventListener('click',goHome);
+
+/* 선생님에게 보고 */
+function currentTitle(){
+  if(!cur)return '앱 목록';
+  try{const t=$('frame').contentDocument.title;if(t)return t}catch(e){}
+  return titleOf(cur);
+}
+function patch(body,keepalive){
+  if(!no)return Promise.resolve();
+  return fetch(DB+'/screens/'+no+'.json',{method:'PATCH',body:JSON.stringify(body),keepalive:!!keepalive}).catch(()=>{});
+}
+function report(){
+  return patch({app:cur||'',title:currentTitle().slice(0,150),away:false,t:{'.sv':'timestamp'}});
+}
+async function shoot(){
+  if(!screenOn||!no||busy||document.hidden||typeof html2canvas!=='function')return;
+  busy=true;
+  try{
+    let doc=document,win=window;
+    if(cur){doc=$('frame').contentDocument;win=$('frame').contentWindow;if(!doc||!doc.body)throw 0}
+    const w=win.innerWidth,h=win.innerHeight;
+    const c=await html2canvas(doc.body,{x:win.scrollX,y:win.scrollY,width:w,height:h,windowWidth:w,windowHeight:h,scale:Math.min(1,WIDTH/w),useCORS:true,logging:false});
+    await patch({img:c.toDataURL('image/jpeg',0.55),app:cur||'',title:currentTitle().slice(0,150),away:false,t:{'.sv':'timestamp'}});
+  }catch(e){await report()}
+  busy=false;
+}
+setInterval(shoot,SHOT_EVERY);
+setInterval(()=>{if(!screenOn&&!document.hidden)report()},PING_EVERY);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)patch({away:true,t:{'.sv':'timestamp'}},true);
+  else{report();shoot()}
+});
+
+/* 선생님 신호 듣기 */
+function setAt(obj,path,data){
+  const p=path.split('/').filter(Boolean);
+  if(!p.length)return data&&typeof data==='object'?data:{};
+  let o=obj;for(let i=0;i<p.length-1;i++){if(typeof o[p[i]]!=='object'||o[p[i]]===null)o[p[i]]={};o=o[p[i]]}
+  const k=p[p.length-1];if(data===null)delete o[k];else o[k]=data;return obj;
+}
+function applyCtl(){
+  const wasOn=screenOn;
+  screenOn=ctl.screen===true;
+  hidden=(ctl.hidden&&typeof ctl.hidden==='object')?ctl.hidden:{};
+  $('watch').hidden=!screenOn;
+  if(screenOn&&!wasOn)shoot();
+  const o=ctl.open;
+  if(o&&typeof o.t==='number'&&o.t>lastOpenT){
+    const fresh=Date.now()-o.t<50*60000;
+    lastOpenT=o.t;store.set('launcher_lastOpenT',String(o.t));
+    if(!first||fresh){
+      if(o.url){openUrl(o.url);toast('선생님이 앱을 열었어요')}
+      else if(cur){goHome();toast('선생님이 앱 목록으로 돌려보냈어요')}
+    }
+  }
+  first=false;render();
+}
+try{
+  const es=new EventSource(DB+'/control.json');
+  es.addEventListener('put',e=>{try{const m=JSON.parse(e.data);ctl=setAt(ctl,m.path,m.data);applyCtl()}catch(err){}});
+  es.addEventListener('patch',e=>{try{const m=JSON.parse(e.data);for(const k in m.data)ctl=setAt(ctl,m.path.replace(/\/$/,'')+'/'+k,m.data[k]);applyCtl()}catch(err){}});
+}catch(e){}
+
+showMe();render();loadTitles();
+if(!no)$('pick').hidden=false;else report();
+}
+</script>
+</body>
+</html>

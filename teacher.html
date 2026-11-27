@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>우리 반 패드 충전함</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+/*
+VOICE: 교실 관리 도구 — 차분하고 한눈에 읽히게
+IDEA: 교실 뒤편 아이패드 충전 보관함, 슬롯마다 꽂힌 패드
+PICTURE: 보관함 안 24개 슬롯 = 학생 패드 카드(배터리 막대 / 화면 미리보기)
+COLOUR/TYPE: 흰 바탕, 진회색 보관함, 충전 초록 / 경고 빨강·노랑, Gothic A1
+LAYOUT: 제목·탭 → 요약 띠 → 보관함 그리드 → 설정·학생 안내
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f5f2,#111312);--ink:light-dark(#16181a,#eef0ec);--sub:light-dark(#5d6460,#9aa29d);
+--cab:light-dark(#2b2f2d,#1c201e);--slot:light-dark(#ffffff,#262a28);--line:light-dark(#dfe2dc,#333835);
+--ok:#00a862;--mid:#e2a400;--low:#e5372f;--old:light-dark(#b9bdb8,#4a504c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gothic A1",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1400px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+.conn{font-size:14px;color:var(--sub);display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--old)}
+.dot.on{background:var(--ok)}.dot.err{background:var(--low)}
+.tabs{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.tabs button{font-size:17px}
+.tabs button[aria-selected=true]{background:var(--cab);color:#fff;border-color:var(--cab)}
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.sum div{background:var(--slot);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.sum b{display:block;font-size:clamp(24px,3.4vw,36px);line-height:1.1}
+.sum span{font-size:14px;color:var(--sub)}
+.sum .warn b{color:var(--low)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--slot);color:var(--ink);padding:0 14px}
+button{cursor:pointer;font-weight:600}
+button.pri{background:var(--ok);border-color:var(--ok);color:#fff}
+button.stop{background:var(--low);border-color:var(--low);color:#fff}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.cab{background:var(--cab);border-radius:20px;padding:clamp(12px,2vw,22px);margin-top:18px;box-shadow:0 14px 30px rgba(0,0,0,.18)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pad{background:var(--slot);border-radius:14px;padding:12px 14px 14px;border:2px solid transparent;position:relative}
+.tag{position:absolute;top:10px;right:10px;font-size:13px;font-weight:800;background:var(--cab);color:#fff;border-radius:6px;padding:2px 8px;white-space:nowrap;z-index:1}
+.pad .no{font-size:28px;font-weight:800;line-height:1}
+.pad .no small{font-size:13px;font-weight:600;color:var(--sub);margin-left:4px}
+.bat{height:16px;border-radius:5px;border:2px solid var(--line);margin:12px 0 8px;position:relative;overflow:hidden}
+.bat i{position:absolute;inset:0 auto 0 0;background:var(--ok);transition:width .6s}
+.pct{font-size:22px;font-weight:800;white-space:nowrap}
+.pct em{font-style:normal;font-size:14px;color:var(--ok);margin-left:6px}
+.ago{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad.mid .bat i{background:var(--mid)}
+.pad.low{border-color:var(--low);animation:blink 1.6s ease-in-out infinite}
+.pad.low .bat i{background:var(--low)}.pad.low .pct{color:var(--low)}
+@keyframes blink{50%{box-shadow:0 0 0 4px rgba(229,55,47,.25)}}
+.pad.old,.pad.none{opacity:.55}.pad.old .bat i{background:var(--old)}
+.pad.old{animation:none;border-color:transparent}
+/* 화면 보기 */
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.scr{background:var(--slot);border-radius:14px;padding:8px;border:2px solid transparent;position:relative;cursor:pointer;text-align:left;font:inherit;color:inherit;min-height:0;display:block;width:100%}
+.scr .shot{aspect-ratio:4/3;border-radius:8px;background:light-dark(#e7e9e4,#1a1d1b);overflow:hidden;display:grid;place-items:center;color:var(--sub);font-size:14px;position:relative}
+.scr .shot img{width:100%;height:100%;object-fit:contain;display:block}
+.scr .meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 4px 2px}
+.scr .meta b{font-size:20px;white-space:nowrap}
+.scr .ttl{font-size:13px;color:var(--sub);padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scr.away{border-color:var(--mid)}
+.scr .flag{position:absolute;left:8px;bottom:8px;background:var(--mid);color:#111;font-size:13px;font-weight:800;border-radius:6px;padding:2px 8px}
+.scr.stale .shot img{filter:grayscale(1);opacity:.5}
+.off{background:var(--slot);border-radius:14px;padding:28px;text-align:center}
+.off b{display:block;font-size:22px;margin-bottom:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--sub);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.note{font-size:14px;color:var(--sub)}
+details{background:var(--slot);border:1px solid var(--line);border-radius:14px;padding:4px 18px;margin-top:16px}
+summary{cursor:pointer;font-weight:800;font-size:18px;min-height:44px;display:flex;align-items:center}
+details ol{padding-left:22px}details li{margin:6px 0}
+code{background:light-dark(#eef1ec,#2b302d);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.row input{flex:1 1 320px}
+.msg{font-size:14px;min-height:20px}
+[hidden]{display:none!important}
+dialog{border:0;border-radius:16px;padding:0;max-width:min(1100px,94vw);width:94vw;background:var(--slot);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.dhead{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;gap:12px}
+.dhead b{font-size:20px}
+dialog img{display:block;width:100%;max-height:78vh;object-fit:contain;background:#000}
+@media(max-width:600px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.pad.low{animation:none}.bat i{transition:none}}
+</style>
+</head>
+<body>
+<div class="band">
+  <header>
+    <h1>우리 반 패드 충전함</h1>
+    <div class="conn"><span class="dot" id="dot"></span><span id="connText">연결 전</span></div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabBat" aria-selected="true">🔋 배터리</button>
+    <button type="button" role="tab" id="tabScr" aria-selected="false">🖥️ 화면 보기</button>
+  </div>
+
+  <!-- 배터리 -->
+  <section id="viewBat">
+    <div class="sum">
+      <div class="warn"><b id="sLow">–</b><span>20% 이하</span></div>
+      <div><b id="sChg">–</b><span>충전 중</span></div>
+      <div><b id="sAvg">–</b><span>평균 배터리</span></div>
+      <div><b id="sOld">–</b><span>1시간 넘게 소식 없음</span></div>
+    </div>
+    <div class="tools">
+      <label for="sort" class="note">정렬</label>
+      <select id="sort">
+        <option value="pad">패드 번호 순</option>
+        <option value="no">학급 번호 순</option>
+        <option value="low">배터리 낮은 순</option>
+      </select>
+      <button id="demoBtn" type="button">예시 데이터로 보기</button>
+    </div>
+    <div class="cab"><div class="grid" id="grid"></div></div>
+    <div class="legend">
+      <span><i style="background:var(--ok)"></i>41% 이상</span>
+      <span><i style="background:var(--mid)"></i>21~40%</span>
+      <span><i style="background:var(--low)"></i>20% 이하</span>
+      <span><i style="background:var(--old)"></i>1시간 넘게 보고 없음</span>
+      <span>⚡ 충전 중</span>
+    </div>
+  </section>
+
+  <!-- 화면 보기 -->
+  <section id="viewScr" hidden>
+    <div class="tools">
+      <button id="scrToggle" type="button" class="pri">화면 보기 켜기</button>
+      <span class="note" id="scrState">꺼져 있어요. 켜면 학생 앱 화면이 약 8초마다 들어와요.</span>
+    </div>
+    <div class="tools">
+      <label for="appSel" class="note">모두에게 열기</label>
+      <select id="appSel" style="flex:1 1 260px;max-width:440px"></select>
+      <button id="openAll" type="button" class="pri">이 앱 모두 열기</button>
+      <button id="homeAll" type="button">모두 앱 목록으로</button>
+    </div>
+    <div class="cab">
+      <div class="sgrid" id="sgrid"></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--mid)"></i>수업 앱을 벗어남(다른 앱·홈 화면)</span>
+      <span><i style="background:var(--old)"></i>30초 넘게 새 화면 없음</span>
+      <span>카드를 누르면 크게 보여요</span>
+    </div>
+  </section>
+
+  <details>
+    <summary>🔗 학생 런처 링크 · QR (전자칠판용)</summary>
+    <p>학생들은 아이패드에서 이 주소 하나만 열면 돼요. 사파리 공유 버튼 → <b>홈 화면에 추가</b>를 해 두면 앱처럼 쓸 수 있어요.</p>
+    <p><code id="launchUrl"></code></p>
+    <div id="qr" style="background:#fff;padding:14px;display:inline-block;border-radius:12px;margin-bottom:14px"></div>
+  </details>
+
+  <details>
+    <summary>📚 학생 목록에 보일 앱 고르기</summary>
+    <p class="note">체크를 끄면 학생 런처에서 바로 사라져요. 열리지 않는 주소(404)는 자동으로 빠져요.</p>
+    <div class="row"><button type="button" id="refreshTitles">앱 이름 새로 불러오기</button></div>
+    <div id="appList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 16px;margin-bottom:14px"></div>
+  </details>
+
+  <details id="setup">
+    <summary>⚙️ Firebase 연결 설정</summary>
+    <p class="note">Firebase 콘솔 → Realtime Database → 데이터 탭 맨 위의 주소를 붙여 넣으세요. 이 브라우저에만 저장돼요.</p>
+    <div class="row">
+      <input id="dbUrl" type="url" placeholder="https://battery-xxxxx-default-rtdb.asia-southeast1.firebasedatabase.app" autocomplete="off">
+      <button class="pri" id="saveBtn" type="button">연결</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </details>
+
+  <details>
+    <summary>📱 학생 아이패드 설정 안내 (전자칠판용)</summary>
+    <ol>
+      <li><b>단축어</b> 앱 → 선생님이 보내 준 <b>「배터리 보내기」</b> 단축어를 추가하고, 물어보면 <b>내 학급 번호</b>(패드 번호 말고!)를 입력해요.</li>
+      <li>아래쪽 <b>자동화</b> 탭 → <b>＋</b> → <b>충전기</b> → <b>연결됨</b>과 <b>연결 해제됨</b>을 모두 체크 → <b>즉시 실행</b> → 「배터리 보내기」를 골라요.</li>
+      <li>다시 <b>＋</b> → <b>배터리 잔량</b> → <b>50% 미만으로 떨어질 때</b> → <b>즉시 실행</b> → 「배터리 보내기」.</li>
+      <li>같은 방법으로 <b>30%</b>, <b>20%</b>도 하나씩 더 만들어요.</li>
+      <li>(선택) <b>＋</b> → <b>앱</b> → 수업에 자주 여는 앱(사파리 등) → <b>열림</b> → <b>즉시 실행</b> → 「배터리 보내기」.</li>
+      <li>단축어를 한 번 직접 눌러서 선생님 화면에 내 번호가 뜨는지 확인해요.</li>
+    </ol>
+    <p class="note">보내는 주소: <code id="urlHint">(Firebase 주소)/devices/번호.json</code></p>
+  </details>
+</div>
+
+<dialog id="big">
+  <div class="dhead"><b id="bigTitle"></b><button type="button" id="bigClose">닫기</button></div>
+  <img id="bigImg" alt="학생 화면 크게 보기">
+</dialog>
+
+<script>
+{
+// 학급 번호 → 패드 번호 (1~13번: 패드 1~13 / 31~40번: 패드 14~23 / 14번: 패드 24)
+const PAD={};
+for(let n=1;n<=13;n++)PAD[n]=n;
+for(let n=31;n<=40;n++)PAD[n]=n-17;
+PAD[14]=24;
+const NUMS=Object.keys(PAD).map(Number);
+const DEFAULT_DB='https://battery-cb229-default-rtdb.asia-southeast1.firebasedatabase.app';
+const BASE='https://siun0656.github.io/';
+const LAUNCHER=BASE+'classroom/';
+const REPOS=["top","fish","korea","stargram","joseon_hugi","line","cubic-city","del","joseon_seomin","joseon_1day","joseon_fight","algorithm","Joseon","hamster_cleaning","dot","ingun","science1-1","culture","ilje1","save5","save4","save3","save2","eco_save1","gaehang","nodam","algorithm_exploers","math4","cooking","balmyeong","joseon_my-life","information","inin","2gun","11","math3","math22222","cleaning_ch","balbal_2","balbal","sentence","60s2","pinball","same","badassu","wind2","money","time","card","my_sinbun","upupup","gilgunnuza","giap_defense","what_giap","giap_move","gilgunnu","gunseol","Angae","gisang_yoso","math2","susong_9sung","susong_5gogae","susong_subak","susong_mozaik","science1-2","Korean1-1","dozi3","dozi2","ilje2","dozi"];
+let titles={}, hiddenApps={};
+const BY_PAD=NUMS.slice().sort((a,b)=>PAD[a]-PAD[b]);
+const OLD_MS=60*60*1000, SCR_STALE=30*1000;
+const $=id=>document.getElementById(id);
+let DB='', bat={}, scr={}, screenOn=false, streams=[], openNo=null;
+
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function level(d){
+  if(!d||typeof d.level!=='number')return null;
+  let v=d.level; if(v>0&&v<1)v*=100;
+  return Math.max(0,Math.min(100,Math.round(v)));
+}
+function ago(t){
+  if(!t)return '보고 없음';
+  const s=Math.floor((Date.now()-t)/1000);
+  if(s<60)return s<10?'방금 전':s+'초 전';
+  const m=Math.floor(s/60);
+  if(m<60)return m+'분 전';
+  const h=Math.floor(m/60);
+  return h<24?h+'시간 전':Math.floor(h/24)+'일 전';
+}
+
+function renderBat(){
+  const rows=NUMS.map(n=>{const d=bat[n];return{n,pad:PAD[n],lv:level(d),t:d&&typeof d.t==='number'?d.t:null,chg:!!(d&&d.charging)}});
+  const s=$('sort').value;
+  if(s==='low')rows.sort((a,b)=>(a.lv??999)-(b.lv??999));
+  else if(s==='no')rows.sort((a,b)=>a.n-b.n);
+  else rows.sort((a,b)=>a.pad-b.pad);
+  let low=0,chg=0,sum=0,cnt=0,old=0;
+  $('grid').innerHTML=rows.map(r=>{
+    let cls='pad';
+    const isOld=r.t&&Date.now()-r.t>OLD_MS;
+    if(r.lv===null){cls+=' none';old++}
+    else if(isOld){cls+=' old';old++}
+    else{
+      cnt++;sum+=r.lv;if(r.chg)chg++;
+      if(r.lv<=20&&!r.chg){cls+=' low';low++}
+      else if(r.lv<=40)cls+=' mid';
+    }
+    return `<div class="${cls}">
+      <div class="tag">패드 ${r.pad}</div>
+      <div class="no">${r.n}<small>번</small></div>
+      <div class="bat"><i style="width:${r.lv??0}%"></i></div>
+      <div class="pct">${r.lv===null?'–':r.lv+'%'}${r.chg&&r.lv!==null?'<em>⚡ 충전 중</em>':''}</div>
+      <div class="ago">${ago(r.t)}</div></div>`;
+  }).join('');
+  $('sLow').textContent=low+'명';
+  $('sChg').textContent=chg+'명';
+  $('sAvg').textContent=cnt?Math.round(sum/cnt)+'%':'–';
+  $('sOld').textContent=old+'명';
+}
+
+function renderScr(){
+  $('scrToggle').textContent=screenOn?'화면 보기 끄기':'화면 보기 켜기';
+  $('scrToggle').className=screenOn?'stop':'pri';
+  $('scrState').textContent=screenOn
+    ?'켜져 있어요. 학생 앱 화면 아래에 “👀 선생님이 화면을 보고 있어요” 표시가 떠요.'
+    :'꺼져 있어요. 켜면 학생 앱 화면이 약 8초마다 들어와요.';
+  $('sgrid').innerHTML=BY_PAD.map(n=>{
+    const d=scr[n]||{}, t=typeof d.t==='number'?d.t:null;
+    const img=typeof d.img==='string'&&d.img.startsWith('data:image/')?d.img:'';
+    const stale=!t||Date.now()-t>SCR_STALE;
+    let cls='scr'+(d.away&&!stale?' away':'')+(stale&&img?' stale':'');
+    return `<button type="button" class="${cls}" data-no="${n}">
+      <div class="tag">패드 ${PAD[n]}</div>
+      <div class="shot">${img?`<img src="${esc(img)}" alt="${n}번 화면">`:(t?(screenOn?'사진 준비 중':'화면 보기 꺼짐'):'런처 안 열림')}${d.away&&!stale?'<span class="flag">앱 벗어남</span>':''}</div>
+      <div class="meta"><b>${n}번</b><span class="ago">${ago(t)}</span></div>
+      <div class="ttl">${esc(d.title||'')}</div></button>`;
+  }).join('');
+  if(openNo!==null)updateBig();
+}
+function updateBig(){
+  const d=scr[openNo]||{};
+  $('bigTitle').textContent=`${openNo}번 · 패드 ${PAD[openNo]} · ${d.title||''} · ${ago(d.t)}`;
+  if(typeof d.img==='string'&&d.img.startsWith('data:image/'))$('bigImg').src=d.img;
+}
+
+function setAt(obj,path,data){
+  const p=path.split('/').filter(Boolean);
+  if(!p.length)return data&&typeof data==='object'?data:{};
+  let o=obj;
+  for(let i=0;i<p.length-1;i++){if(typeof o[p[i]]!=='object'||o[p[i]]===null)o[p[i]]={};o=o[p[i]]}
+  const k=p[p.length-1];
+  if(data===null)delete o[k];else o[k]=data;
+  return obj;
+}
+function stream(path,get,set,after){
+  const es=new EventSource(DB+'/'+path+'.json');
+  es.addEventListener('put',e=>{try{const m=JSON.parse(e.data);set(setAt(get(),m.path,m.data));after()}catch(err){}});
+  es.addEventListener('patch',e=>{try{const m=JSON.parse(e.data);let o=get();for(const k in m.data)o=setAt(o,m.path.replace(/\/$/,'')+'/'+k,m.data[k]);set(o);after()}catch(err){}});
+  es.addEventListener('cancel',()=>status('err','읽기 권한이 없어요 — 규칙을 확인하세요'));
+  es.onerror=()=>status('err','연결이 끊겼어요 — 다시 시도 중');
+  es.onopen=()=>status('on','실시간 연결됨');
+  streams.push(es);
+}
+function status(cls,text){$('dot').className='dot '+cls;$('connText').textContent=text}
+function clean(u){return (u||'').trim().replace(/\/+$/,'')}
+function valid(u){return /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)$/i.test(u)}
+
+function connect(url){
+  streams.forEach(s=>s.close());streams=[];
+  DB=url;bat={};scr={};screenOn=false;renderBat();renderScr();
+  $('urlHint').textContent=url+'/devices/번호.json';
+  status('','연결 중…');
+  stream('devices',()=>bat,v=>bat=v,renderBat);
+  stream('screens',()=>scr,v=>scr=v,renderScr);
+  let c={};
+  stream('control',()=>c,v=>c=v,()=>{
+    screenOn=c.screen===true;
+    hiddenApps=(c.hidden&&typeof c.hidden==='object')?c.hidden:{};
+    renderScr();renderApps();
+  });
+}
+
+/* 앱 목록 · 이름 */
+const titleOf=r=>(titles[r]&&titles[r].title)||r;
+try{titles=JSON.parse(store.get('teacher_titles')||'{}')}catch(e){titles={}}
+function renderApps(){
+  const ok=REPOS.filter(r=>!(titles[r]&&titles[r].ok===false));
+  const sel=$('appSel').value;
+  $('appSel').innerHTML=ok.filter(r=>!hiddenApps[r]).map(r=>`<option value="${esc(r)}">${esc(titleOf(r))} (${esc(r)})</option>`).join('');
+  if(sel)$('appSel').value=sel;
+  $('appList').innerHTML=REPOS.map(r=>{
+    const bad=titles[r]&&titles[r].ok===false;
+    return `<label style="display:flex;gap:8px;align-items:center;min-height:36px;${bad?'opacity:.5':''}">
+      <input type="checkbox" data-r="${esc(r)}" ${!hiddenApps[r]&&!bad?'checked':''} ${bad?'disabled':''} style="min-height:auto;width:20px;height:20px">
+      <span>${esc(titleOf(r))} <small class="note">${esc(r)}${bad?' · 열리지 않음':''}</small></span></label>`;
+  }).join('');
+}
+async function loadTitles(force){
+  const todo=REPOS.filter(r=>force||!titles[r]||Date.now()-titles[r].at>86400000);
+  let i=0;
+  async function worker(){
+    while(i<todo.length){
+      const r=todo[i++];
+      try{
+        const res=await fetch(BASE+r+'/',{cache:'no-cache'});
+        if(!res.ok){titles[r]={ok:false,at:Date.now()};continue}
+        const doc=new DOMParser().parseFromString(await res.text(),'text/html');
+        titles[r]={ok:true,title:(doc.title||'').trim().slice(0,80)||r,at:Date.now()};
+      }catch(e){}
+    }
+  }
+  await Promise.all([1,2,3,4,5,6].map(worker));
+  store.set('teacher_titles',JSON.stringify(titles));renderApps();
+}
+$('appList').addEventListener('change',async e=>{
+  const cb=e.target.closest('input[data-r]');if(!cb||!DB)return;
+  const r=cb.dataset.r;
+  await fetch(DB+'/control/hidden/'+encodeURIComponent(r)+'.json',{method:cb.checked?'DELETE':'PUT',body:cb.checked?undefined:'true'}).catch(()=>{});
+});
+$('refreshTitles').addEventListener('click',()=>loadTitles(true));
+async function pushOpen(url){
+  if(!DB)return;
+  try{
+    const r=await fetch(DB+'/control/open.json',{method:'PUT',body:JSON.stringify({url,t:{'.sv':'timestamp'}})});
+    if(!r.ok)throw 0;
+    $('scrState').textContent=url?'학생 런처에 앱을 열라고 보냈어요.':'모두 앱 목록으로 돌려보냈어요.';
+  }catch(e){$('scrState').textContent='보내지 못했어요. Firebase 규칙을 새 버전으로 바꿨는지 확인해 주세요.'}
+}
+$('openAll').addEventListener('click',()=>{const r=$('appSel').value;if(r)pushOpen(BASE+r+'/')});
+$('homeAll').addEventListener('click',()=>pushOpen(''));
+
+$('launchUrl').textContent=LAUNCHER;
+try{new QRCode($('qr'),{text:LAUNCHER,width:220,height:220})}catch(e){$('qr').textContent='QR을 만들지 못했어요. 위 주소를 직접 알려 주세요.'}
+
+$('saveBtn').addEventListener('click',()=>{
+  const u=clean($('dbUrl').value);
+  if(!valid(u)){$('msg').textContent='주소 형식을 확인해 주세요. https:// 로 시작하고 firebaseio.com 또는 firebasedatabase.app 으로 끝나야 해요.';return}
+  store.set('batteryDbUrl',u);$('msg').textContent='저장했어요.';
+  $('setup').open=false;connect(u);
+});
+$('scrToggle').addEventListener('click',async()=>{
+  if(!DB){$('setup').open=true;$('msg').textContent='먼저 Firebase 주소로 연결해 주세요.';return}
+  const next=!screenOn;
+  try{
+    const r=await fetch(DB+'/control/screen.json',{method:'PUT',body:JSON.stringify(next)});
+    if(!r.ok)throw 0;
+    if(!next)await fetch(DB+'/screens.json',{method:'DELETE'});
+  }catch(e){$('scrState').textContent='바꾸지 못했어요. Firebase 규칙을 새 버전으로 바꿨는지 확인해 주세요.'}
+});
+$('sort').addEventListener('change',renderBat);
+$('demoBtn').addEventListener('click',()=>{
+  streams.forEach(s=>s.close());streams=[];
+  bat={};const now=Date.now();
+  NUMS.forEach((n,i)=>{
+    if(i===5)return;
+    bat[n]={level:Math.round(Math.random()*95)+3,charging:Math.random()<.2,t:now-(i===9?2*OLD_MS:Math.random()*25*60000)};
+  });
+  status('','예시 데이터 (실제 기기 아님)');renderBat();
+});
+function tab(which){
+  const isBat=which==='bat';
+  $('tabBat').setAttribute('aria-selected',isBat);$('tabScr').setAttribute('aria-selected',!isBat);
+  $('viewBat').hidden=!isBat;$('viewScr').hidden=isBat;
+}
+$('tabBat').addEventListener('click',()=>tab('bat'));
+$('tabScr').addEventListener('click',()=>tab('scr'));
+$('sgrid').addEventListener('click',e=>{
+  const b=e.target.closest('.scr');if(!b)return;
+  openNo=Number(b.dataset.no);$('bigImg').removeAttribute('src');updateBig();
+  try{$('big').showModal()}catch(err){}
+});
+$('bigClose').addEventListener('click',()=>$('big').close());
+$('big').addEventListener('close',()=>{openNo=null});
+
+setInterval(()=>{renderBat();renderScr()},15000);
+renderScr();
+const saved=store.get('batteryDbUrl');
+const startUrl=saved&&valid(saved)?saved:DEFAULT_DB;
+$('dbUrl').value=startUrl;connect(startUrl);
+renderApps();loadTitles(false);
+}
+</script>
+</body>
+</html>
